@@ -1,0 +1,84 @@
+# Production stack for one server. Copy this file and a filled-in .env to the server
+# (the deploy workflow does this) and run: docker compose -f docker-compose.prod.yml up -d
+name: blobstorage
+
+x-app-env: &app-env
+  ENV: prod
+  DATABASE_URL: postgresql+psycopg://blob:${POSTGRES_PASSWORD}@postgres:5432/blobstorage
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: ${JWT_SECRET}
+  S3_INTERNAL_ENDPOINT: http://minio:9000
+  S3_PUBLIC_ENDPOINT: https://${DOMAIN}
+  S3_ACCESS_KEY: ${MINIO_ROOT_USER}
+  S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+  S3_BUCKET: blobstore
+  CORS_ORIGINS: https://${DOMAIN}
+  COOKIE_SECURE: "true"
+  DEFAULT_QUOTA_BYTES: ${DEFAULT_QUOTA_BYTES:-5368709120}
+  MAX_FILE_BYTES: ${MAX_FILE_BYTES:-2147483648}
+
+services:
+  web:
+    image: ghcr.io/${GHCR_OWNER}/blobstorage-web:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: [caddy_data:/data, caddy_config:/config]
+    depends_on: [api, minio]
+
+  api:
+    image: ghcr.io/${GHCR_OWNER}/blobstorage-api:${TAG:-latest}
+    restart: unless-stopped
+    environment: *app-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    image: ghcr.io/${GHCR_OWNER}/blobstorage-api:${TAG:-latest}
+    restart: unless-stopped
+    command: ["rq", "worker", "thumbnails", "--url", "redis://redis:6379/0"]
+    environment: *app-env
+    depends_on: [redis, api]
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: blob
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: blobstorage
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blob -d blobstorage"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes: [redisdata:/data]
+
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    restart: unless-stopped
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    # The console is only reachable through an SSH tunnel: ssh -L 9001:localhost:9001 server
+    ports: ["127.0.0.1:9001:9001"]
+    volumes: [miniodata:/data]
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  caddy_data:
+  caddy_config:

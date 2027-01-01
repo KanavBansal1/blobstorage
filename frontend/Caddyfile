@@ -1,0 +1,38 @@
+# DOMAIN comes from the environment, e.g. kanav-blob.duckdns.org. Caddy gets the HTTPS
+# certificate from Let's Encrypt on its own.
+{$DOMAIN:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy api:8000
+	}
+
+	# The bucket. Presigned URLs point here; Caddy keeps the Host header, so signatures match.
+	handle /blobstore/* {
+		request_body {
+			max_size 100MB
+		}
+		reverse_proxy minio:9000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		header / Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

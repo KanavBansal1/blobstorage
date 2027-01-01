@@ -1,0 +1,33 @@
+# Local development services. The API and the frontend run on the host (see README).
+name: blobstorage-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: blob
+      POSTGRES_PASSWORD: blob
+      POSTGRES_DB: blobstorage
+    ports: ["127.0.0.1:55440:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blob -d blobstorage"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:63400:6379"]
+
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: blobadmin
+      MINIO_ROOT_PASSWORD: blobadmin-secret
+    ports: ["127.0.0.1:9400:9000", "127.0.0.1:9401:9001"]
+    volumes: [miniodata:/data]
+
+volumes:
+  pgdata:
+  miniodata:
