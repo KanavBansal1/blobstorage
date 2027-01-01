@@ -16,6 +16,7 @@ browser ──► Caddy (HTTPS, one domain)
 - **Downloads and previews** use presigned GET URLs that expire after 1 hour.
 - **Everything is on one origin.** Presigned URLs are signed for the public domain, and Caddy (or Vite, in development) forwards `/blobstore/*` to MinIO with the Host header unchanged. That means there's no CORS setup, and MinIO never needs its own domain.
 - **Auth:** the access token is a 15-minute JWT held in memory; the refresh token lasts 30 days in an httpOnly cookie. Passwords are hashed with argon2.
+- **MinIO image:** MinIO withdrew its free community images from Docker Hub, so this uses `cgr.dev/chainguard/minio` (built from source, free `:latest`, amd64 and arm64). It runs as a non-root user (uid 65532). A volume written by the old root image needs `docker run --rm -v <volume>:/data alpine chown -R 65532:65532 /data` once.
 - **Limits:** a 5 GB quota per user and 2 GB per file (both configurable). Trash is emptied after 30 days, and unfinished uploads are dropped after 24 hours.
 
 Features: sign-up and sign-in, drag-and-drop multi-file uploads with progress and cancel, folders, rename and move, trash and restore, search, filtering by type, sorting, grid and list views, previews of images, video, audio, PDF and text, a storage meter, and share links that expire, with an optional password and a download count.

@@ -26,10 +26,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Start MinIO
         run: |
-          docker run -d --name minio -p 9400:9000 \
+          docker run -d --name minio -p 9400:9000 -v minio-data:/data \
             -e MINIO_ROOT_USER=blobadmin -e MINIO_ROOT_PASSWORD=blobadmin-secret \
-            minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
-          for i in $(seq 30); do curl -sf localhost:9400/minio/health/live && break; sleep 1; done
+            cgr.dev/chainguard/minio:latest server /data
+          for i in $(seq 30); do curl -sf localhost:9400/minio/health/live && exit 0; sleep 1; done
+          docker logs minio; exit 1
       - uses: astral-sh/setup-uv@v6
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: uv sync --frozen
